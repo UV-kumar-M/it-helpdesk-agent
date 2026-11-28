@@ -1,14 +1,18 @@
 import asyncio
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class CheckTicketInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     ticket_id: str = Field(pattern=r"^TKT-\d{3,6}$")
 
 
 class CheckTicketOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     ticket_id: str
     status: str
     assignee: str
@@ -17,6 +21,8 @@ class CheckTicketOutput(BaseModel):
 
 
 class CreateTicketInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     user_email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     category: Literal["access", "hardware", "software", "network"]
     priority: Literal["low", "medium", "high"]
@@ -24,17 +30,23 @@ class CreateTicketInput(BaseModel):
 
 
 class CreateTicketOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     ticket_id: str
     status: str
     message: str
 
 
 class ResetPasswordInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     user_email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     reason: str = Field(min_length=5, max_length=200)
 
 
 class ResetPasswordOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     user_email: str
     temporary_password_sent: bool
     message: str

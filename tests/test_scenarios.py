@@ -2,14 +2,15 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from langchain_core.messages import AIMessage
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from helpdesk_agent.agent import AgentRunResult, HelpdeskAgent
 from helpdesk_agent.config import Settings
 from helpdesk_agent.demo import ScriptedChatModel
 from helpdesk_agent.guardrails import ApprovalFn, Role, deny_all_approver
-from helpdesk_agent.tools import HelpdeskStore
+from helpdesk_agent.tools import CheckTicketInput, HelpdeskStore
 
 
 def _tool_call(name: str, args: dict[str, Any], call_id: str) -> dict[str, Any]:
@@ -351,6 +352,8 @@ async def test_09_invalid_tool_schema_recovers(tmp_path: Path) -> None:
     assert invalid_step.permission_check == "n/a"
     assert invalid_step.approval_status == "skipped"
     assert "Invalid arguments for 'check_ticket'" in (invalid_step.observation or "")
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        CheckTicketInput.model_validate({"ticket_id": "TKT-102", "unexpected": "value"})
     assert recovered_step.tool_args == {"ticket_id": "TKT-102"}
     assert recovered_step.permission_check == "allowed"
     assert recovered_step.approval_status == "not_required"
