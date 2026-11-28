@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import json
+import sys
 from typing import Any, NamedTuple
 
 from langchain_core.callbacks import CallbackManagerForLLMRun
@@ -175,7 +176,19 @@ def _print_result(scenario: Scenario, result: AgentRunResult) -> None:
     print(f"executed_writes: {json.dumps(result.executed_writes, ensure_ascii=False)}")
 
 
-def main(argv: list[str] | None = None) -> None:
+async def _close_async_client(model: BaseChatModel) -> None:
+    """Close ChatGroq's httpx client while the demo's event loop is still running."""
+    chat_model = getattr(model, "bound", model)
+    groq_completions = getattr(chat_model, "async_client", None)
+    groq_client = getattr(groq_completions, "_client", None)
+    if groq_client is not None and not getattr(groq_client, "is_closed", False):
+        await groq_client.close()
+
+
+async def main(argv: list[str] | None = None) -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+
     parser = argparse.ArgumentParser(description="Run the guarded IT helpdesk agent demo.")
     parser.add_argument("--mock", action="store_true", help="Use deterministic offline responses.")
     parsed = parser.parse_args(argv)
@@ -184,20 +197,27 @@ def main(argv: list[str] | None = None) -> None:
     print(f"Mode: {'mock' if parsed.mock else 'live'}")
     print(f"Trajectory log: {settings.trajectory_log_path}")
 
-    for scenario in _scenarios():
-        model: BaseChatModel | None = (
-            ScriptedChatModel(responses=scenario.responses) if parsed.mock else None
-        )
-        agent = HelpdeskAgent(
-            settings=settings,
-            store=HelpdeskStore(),
-            role=scenario.role,
-            approval_fn=scenario.approval_fn,
-            model=model,
-        )
-        result = asyncio.run(agent.run(scenario.query))
-        _print_result(scenario, result)
+    models: list[BaseChatModel] = []
+    try:
+        for scenario in _scenarios():
+            model: BaseChatModel | None = (
+                ScriptedChatModel(responses=scenario.responses) if parsed.mock else None
+            )
+            agent = HelpdeskAgent(
+                settings=settings,
+                store=HelpdeskStore(),
+                role=scenario.role,
+                approval_fn=scenario.approval_fn,
+                model=model,
+            )
+            if not parsed.mock:
+                models.append(agent.model)
+            result = await agent.run(scenario.query)
+            _print_result(scenario, result)
+    finally:
+        for model in models:
+            await _close_async_client(model)
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
